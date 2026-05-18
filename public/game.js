@@ -17,7 +17,7 @@ let mouse = { x: W/2, y: H/2 };
 let explosions = [];
 let hitNumbers = [];
 let killFeed = [];
-let playerName = 'Blade';
+let playerName = '';
 let playing = false;
 let boostCD = false;
 let flashColor = null, flashA = 0;
@@ -27,23 +27,19 @@ let myStats = { attack:1, defense:1, speed:1, spin:1 };
 let respawnCountdown = 0;
 let respawnInterval = null;
 let shakeX = 0, shakeY = 0;
-
-// Trail storage: { [id]: [{x, y, alpha}] }
 const trails = {};
-const TRAIL_LEN = 28;
-
-// Smooth render positions (client-side interpolation)
 const renderPos = {};
+const TRAIL_LEN = 28;
 
 // ── Menu ──────────────────────────────────────────────────
 document.getElementById('playBtn').addEventListener('click', startGame);
 document.getElementById('nameInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') startGame();
 });
+
 function startGame() {
   playerName = (document.getElementById('nameInput').value.trim() || 'Blade').slice(0, 16);
-  socket.emit('setName', playerName);
-  socket.emit('joinGame');
+  socket.emit('joinGame', playerName);
   menu.style.display = 'none';
   playing = true;
 }
@@ -71,22 +67,17 @@ function shake(amt) {
 socket.on('connect', () => { myId = socket.id; });
 
 socket.on('gameState', (state) => {
-  // Smooth interpolation: blend toward new server position
   for (const id in state.players) {
     const p = state.players[id];
-    if (!renderPos[id]) {
-      renderPos[id] = { x: p.x, y: p.y, angle: p.angle };
-    }
+    if (!renderPos[id]) renderPos[id] = { x: p.x, y: p.y };
     if (!trails[id]) trails[id] = [];
     if (p.alive) {
-      // Push trail point at current render position
       trails[id].push({ x: renderPos[id].x, y: renderPos[id].y });
       if (trails[id].length > TRAIL_LEN) trails[id].shift();
     } else {
       trails[id] = [];
     }
   }
-  // Clean up disconnected players
   for (const id in trails) {
     if (!state.players[id]) { delete trails[id]; delete renderPos[id]; }
   }
@@ -115,20 +106,18 @@ socket.on('gotHit', (data) => {
   flashColor = '#ff4444'; flashA = 0.13;
   hitNumbers.push({
     x: W / 2 + (Math.random() - .5) * 80,
-    y: H / 2 - 70 + (Math.random() - .5) * 30,
+    y: H / 2 - 70,
     text: '-' + data.dmg + '%',
     color: '#ef4444', life: 55, vy: -1.8,
   });
 });
 
 socket.on('hitWall', () => {
-  shake(12);
-  flashColor = '#ff8800'; flashA = 0.18;
+  shake(12); flashColor = '#ff8800'; flashA = 0.18;
 });
 
 socket.on('exploded', () => {
-  shake(28);
-  flashColor = '#ef4444'; flashA = 0.75;
+  shake(28); flashColor = '#ef4444'; flashA = 0.75;
   respawnCountdown = 3;
   if (respawnInterval) clearInterval(respawnInterval);
   respawnInterval = setInterval(() => {
@@ -145,14 +134,9 @@ socket.on('respawn', () => {
 });
 
 socket.on('gotKill', (data) => {
-  shake(10);
-  flashColor = '#22c55e'; flashA = 0.3;
+  shake(10); flashColor = '#22c55e'; flashA = 0.3;
   upgradePoints = data.points;
-  hitNumbers.push({
-    x: W / 2, y: H / 2 - 90,
-    text: '⚔ KO! +1 POINT',
-    color: '#22c55e', life: 90, vy: -1.2,
-  });
+  hitNumbers.push({ x: W/2, y: H/2 - 90, text: '⚔ KO! +1 POINT', color: '#22c55e', life: 90, vy: -1.2 });
   const msg = '⚔ Eliminated ' + data.name + '!  +1 upgrade point';
   killFeed.unshift(msg);
   if (killFeed.length > 4) killFeed.length = 4;
@@ -195,7 +179,6 @@ function rr(x, y, w, h, r) {
   ctx.closePath();
 }
 
-// ── Trail ─────────────────────────────────────────────────
 function drawTrail(id, color, radius, camX, camY) {
   const trail = trails[id];
   if (!trail || trail.length < 2) return;
@@ -210,21 +193,17 @@ function drawTrail(id, color, radius, camX, camY) {
     ctx.beginPath();
     ctx.arc(t.x - camX, t.y - camY, r, 0, Math.PI * 2);
     ctx.fillStyle = color;
-    ctx.shadowBlur = 8;
-    ctx.shadowColor = color;
+    ctx.shadowBlur = 8; ctx.shadowColor = color;
     ctx.fill();
     ctx.restore();
   }
 }
 
-// ── Beyblade spinner ──────────────────────────────────────
 function drawSpinner(x, y, radius, angle, color, name, pct, isMe, stats) {
   const blades = 4 + Math.floor((stats?.spin || 1) / 4);
-
   ctx.save();
   ctx.translate(x, y);
 
-  // Outer glow
   const glow = ctx.createRadialGradient(0, 0, radius * .4, 0, 0, radius * 2.6);
   glow.addColorStop(0, color + '66');
   glow.addColorStop(1, 'transparent');
@@ -233,7 +212,6 @@ function drawSpinner(x, y, radius, angle, color, name, pct, isMe, stats) {
 
   ctx.rotate(angle);
 
-  // Outer teeth ring
   const teeth = blades * 3;
   for (let i = 0; i < teeth; i++) {
     const a = (i / teeth) * Math.PI * 2;
@@ -247,18 +225,15 @@ function drawSpinner(x, y, radius, angle, color, name, pct, isMe, stats) {
     ctx.strokeStyle = '#00000033'; ctx.lineWidth = 1; ctx.stroke();
   }
 
-  // Outer ring base
   ctx.beginPath(); ctx.arc(0, 0, radius * .9, 0, Math.PI * 2);
   ctx.fillStyle = color + 'cc'; ctx.fill();
   ctx.strokeStyle = '#ffffff22'; ctx.lineWidth = 2; ctx.stroke();
 
-  // Colored segments
   const segs = blades * 2;
   for (let i = 0; i < segs; i++) {
     const a  = (i / segs) * Math.PI * 2;
     const na = ((i+1) / segs) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
+    ctx.beginPath(); ctx.moveTo(0, 0);
     ctx.arc(0, 0, radius * .76, a, na);
     ctx.closePath();
     ctx.fillStyle = i % 2 === 0 ? color + 'ff' : '#ffffff22';
@@ -266,12 +241,10 @@ function drawSpinner(x, y, radius, angle, color, name, pct, isMe, stats) {
     ctx.strokeStyle = '#00000033'; ctx.lineWidth = 1; ctx.stroke();
   }
 
-  // Middle white ring
   ctx.beginPath(); ctx.arc(0, 0, radius * .55, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffffdd'; ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
 
-  // Inner blades
   for (let b = 0; b < blades; b++) {
     ctx.rotate((Math.PI * 2) / blades);
     ctx.beginPath();
@@ -282,28 +255,19 @@ function drawSpinner(x, y, radius, angle, color, name, pct, isMe, stats) {
     ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1; ctx.stroke();
   }
 
-  // Center hub
   ctx.beginPath(); ctx.arc(0, 0, radius * .32, 0, Math.PI * 2);
   ctx.fillStyle = '#1a1a2e'; ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
-
-  // Center dot
   ctx.beginPath(); ctx.arc(0, 0, radius * .14, 0, Math.PI * 2);
   ctx.fillStyle = '#fff'; ctx.fill();
-
-  // Tip
   ctx.beginPath(); ctx.arc(0, 0, radius * .07, 0, Math.PI * 2);
   ctx.fillStyle = '#aaa'; ctx.fill();
-
   ctx.restore();
 
-  // % label
   ctx.font = 'bold ' + Math.max(12, Math.floor(radius * .52)) + 'px Arial';
   ctx.textAlign = 'center';
   ctx.fillStyle = pctCol(pct);
   ctx.fillText(pct + '%', x, y - radius * 1.3 - 10);
-
-  // Name
   ctx.fillStyle = isMe ? '#fff' : '#ffffffaa';
   ctx.font = Math.max(10, Math.floor(radius * .36)) + 'px Arial';
   ctx.fillText(name, x, y - radius * 1.3 - 26);
@@ -315,9 +279,7 @@ function drawSpinner(x, y, radius, angle, color, name, pct, isMe, stats) {
   }
 }
 
-// ── Grid ─────────────────────────────────────────────────
 function drawGrid(camX, camY) {
-  // Small grid
   ctx.strokeStyle = '#ffffff07'; ctx.lineWidth = 1;
   const sg = 80;
   for (let x = (-camX % sg + sg) % sg; x < W; x += sg) {
@@ -326,7 +288,6 @@ function drawGrid(camX, camY) {
   for (let y = (-camY % sg + sg) % sg; y < H; y += sg) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
   }
-  // Big grid
   ctx.strokeStyle = '#ffffff13'; ctx.lineWidth = 1.5;
   const bg = 400;
   for (let x = (-camX % bg + bg) % bg; x < W; x += bg) {
@@ -335,7 +296,6 @@ function drawGrid(camX, camY) {
   for (let y = (-camY % bg + bg) % bg; y < H; y += bg) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
   }
-  // Center cross
   ctx.strokeStyle = '#a855f733'; ctx.lineWidth = 1.5;
   ctx.setLineDash([10, 8]);
   const cx = MAP / 2 - camX, cy = MAP / 2 - camY;
@@ -344,7 +304,6 @@ function drawGrid(camX, camY) {
   ctx.setLineDash([]);
 }
 
-// ── Upgrade panel ─────────────────────────────────────────
 function drawUpgradePanel(stats, points) {
   const rows = [
     { k:'1', label:'⚔ ATK',  stat:'attack',  col:'#ef4444' },
@@ -388,7 +347,6 @@ function draw() {
 
   const me = gs.players[myId];
 
-  // Smooth camera interpolation
   if (!renderPos[myId] && me) renderPos[myId] = { x: me.x, y: me.y };
   if (me?.alive && renderPos[myId]) {
     renderPos[myId].x += (me.x - renderPos[myId].x) * 0.18;
@@ -398,17 +356,14 @@ function draw() {
   const camX = me?.alive && renderPos[myId] ? renderPos[myId].x - W / 2 : 0;
   const camY = me?.alive && renderPos[myId] ? renderPos[myId].y - H / 2 : 0;
 
-  // Decay shake smoothly
   shakeX *= 0.72; shakeY *= 0.72;
 
   ctx.save();
   ctx.translate(Math.round(shakeX), Math.round(shakeY));
 
-  // Background
   ctx.fillStyle = '#0a0a18';
   ctx.fillRect(-20, -20, W + 40, H + 40);
 
-  // Stars parallax
   for (let i = 0; i < 200; i++) {
     const sx = ((i * 139 + Math.abs(camX) * .06) % W + W) % W;
     const sy = ((i * 97  + Math.abs(camY) * .06) % H + H) % H;
@@ -417,17 +372,14 @@ function draw() {
     ctx.fillRect(sx, sy, big ? 2 : 1, big ? 2 : 1);
   }
 
-  // Grid
   drawGrid(camX, camY);
 
-  // Map border glow
   ctx.save();
   ctx.shadowBlur = 32; ctx.shadowColor = '#a855f7';
   ctx.strokeStyle = '#a855f788'; ctx.lineWidth = 6;
   ctx.strokeRect(-camX, -camY, MAP, MAP);
   ctx.restore();
 
-  // Red wall danger zone
   if (me?.alive) {
     const margin = 180;
     if (me.x < margin || me.x > MAP - margin || me.y < margin || me.y > MAP - margin) {
@@ -439,14 +391,12 @@ function draw() {
     }
   }
 
-  // ── Trails FIRST (behind spinners) ──
   for (const id in gs.players) {
     const p = gs.players[id];
     if (!p?.alive) continue;
     drawTrail(id, p.color, p.radius, camX, camY);
   }
 
-  // Explosions
   explosions = explosions.filter(e => e.life > 0);
   for (const e of explosions) {
     ctx.save(); ctx.globalAlpha = Math.max(0, e.alpha);
@@ -456,39 +406,30 @@ function draw() {
     ctx.fill(); ctx.restore();
     e.x += e.vx; e.y += e.vy;
     e.vx *= .91; e.vy *= .91;
-    e.r  *= .96; e.alpha -= 1 / e.life; e.life--;
+    e.r *= .96; e.alpha -= 1 / e.life; e.life--;
   }
 
-  // ── Players ──
   for (const id in gs.players) {
     const p = gs.players[id];
     if (!p?.alive) continue;
-
-    // Smooth render position per player
-    if (!renderPos[id]) renderPos[id] = { x: p.x, y: p.y, angle: p.angle };
+    if (!renderPos[id]) renderPos[id] = { x: p.x, y: p.y };
     renderPos[id].x += (p.x - renderPos[id].x) * 0.22;
     renderPos[id].y += (p.y - renderPos[id].y) * 0.22;
-    renderPos[id].angle = p.angle; // angle is fast so no interpolate
-
     drawSpinner(
-      renderPos[id].x - camX,
-      renderPos[id].y - camY,
-      p.radius, p.angle,
-      p.color, p.name,
+      renderPos[id].x - camX, renderPos[id].y - camY,
+      p.radius, p.angle, p.color, p.name,
       p.percentage, id === myId, p.stats
     );
   }
 
-  // Screen flash
   if (flashA > 0) {
     ctx.fillStyle = flashColor; ctx.globalAlpha = flashA;
     ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     flashA = Math.max(0, flashA - 0.04);
   }
 
-  ctx.restore(); // end shake
+  ctx.restore();
 
-  // ── Dead overlay ──
   if (me && !me.alive) {
     ctx.fillStyle = '#000000bb'; ctx.fillRect(0, 0, W, H);
     ctx.save();
@@ -496,13 +437,11 @@ function draw() {
     ctx.shadowBlur = 40; ctx.shadowColor = '#ef4444';
     ctx.fillText('💥 EXPLODED!', W/2, H/2 - 70);
     ctx.restore();
-
     if (respawnCountdown > 0) {
       const col = respawnCountdown === 1 ? '#ef4444' : respawnCountdown === 2 ? '#f97316' : '#eab308';
       ctx.save();
       ctx.font = 'bold 130px Arial'; ctx.textAlign = 'center';
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.95; ctx.fillStyle = col;
       ctx.shadowBlur = 60; ctx.shadowColor = col;
       ctx.fillText(String(respawnCountdown), W/2, H/2 + 55);
       ctx.restore();
@@ -510,14 +449,11 @@ function draw() {
       ctx.fillText('Respawning in ' + respawnCountdown + '...', W/2, H/2 + 105);
     } else {
       ctx.fillStyle = '#22c55e'; ctx.font = 'bold 28px Arial'; ctx.textAlign = 'center';
-      ctx.shadowBlur = 20; ctx.shadowColor = '#22c55e';
       ctx.fillText('Respawning now...', W/2, H/2 + 30);
-      ctx.shadowBlur = 0;
     }
     return;
   }
 
-  // Damage bar
   if (me?.alive) {
     const bw = 340, bh = 28, bx = W/2 - 170, by = H - 66;
     ctx.fillStyle = '#00000099'; rr(bx-10, by-10, bw+20, bh+20, 8); ctx.fill();
@@ -537,7 +473,6 @@ function draw() {
     ctx.fillText(boostCD ? '⚡ Recharging...' : '⚡ Click to DASH!', W - 14, H - 14);
   }
 
-  // Floating hit numbers
   hitNumbers = hitNumbers.filter(n => n.life > 0);
   for (const n of hitNumbers) {
     ctx.globalAlpha = Math.min(1, n.life / 18);
@@ -549,10 +484,8 @@ function draw() {
     n.y += n.vy; n.life--;
   }
 
-  // Upgrade panel
   if (me?.alive) drawUpgradePanel(myStats, upgradePoints);
 
-  // Upgrade notif
   if (upgradeNotif) {
     ctx.globalAlpha = Math.min(1, upgradeNotif.life / 25);
     ctx.fillStyle = '#a855f7'; ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center';
@@ -562,14 +495,13 @@ function draw() {
     if (upgradeNotif.life <= 0) upgradeNotif = null;
   }
 
-  // Kill feed
   killFeed.forEach((msg, i) => {
     ctx.fillStyle = '#00000088'; rr(10, 10 + i * 32, 370, 26, 6); ctx.fill();
     ctx.fillStyle = '#22c55e'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'left';
     ctx.fillText(msg, 16, 28 + i * 32);
   });
 
-  // Leaderboard
+  // Leaderboard — uses id to detect own player (fixes name bug!)
   const lb = gs.leaderboard || [];
   const lx = W - 228;
   ctx.fillStyle = '#00000099'; rr(lx, 10, 216, lb.length * 30 + 54, 10); ctx.fill();
@@ -577,9 +509,9 @@ function draw() {
   ctx.fillStyle = '#a855f7'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'right';
   ctx.fillText('🌀 LEADERBOARD', W - 18, 34);
   lb.forEach((e, i) => {
-    const im = e.name === playerName;
-    ctx.fillStyle = im ? '#a855f7' : '#ffffffbb';
-    ctx.font = (im ? 'bold ' : '') + '12px Arial';
+    const isMe = e.id === myId;
+    ctx.fillStyle = isMe ? '#a855f7' : '#ffffffbb';
+    ctx.font = (isMe ? 'bold ' : '') + '12px Arial';
     ctx.fillText((i+1) + '. ' + e.name + '  ☠' + e.kills + '  ' + e.percentage + '%', W - 18, 60 + i * 30);
   });
 }
