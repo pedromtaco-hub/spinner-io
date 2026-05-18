@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Spinner.io</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0a0a18; overflow: hidden; font-family: Arial, sans-serif; }
+    canvas { display: block; position: fixed; top: 0; left: 0; }
+    #menu {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at 50% 40%, #1a0a2e 0%, #0a0a18 65%);
+    }
+    .logo-spin {
+      font-size: 80px; line-height: 1;
+      animation: spin 1.8s linear infinite;
+      display: inline-block; margin-bottom: 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #menu h1 {
+      font-size: 68px; font-weight: 900; letter-spacing: 8px;
+      background: linear-gradient(120deg, #a855f7 0%, #ec4899 50%, #06b6d4 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; margin-bottom: 6px;
+    }
+    .sub { color: #ffffff44; font-size: 13px; letter-spacing: 3px; margin-bottom: 42px; }
+    #nameInput {
+      width: 310px; padding: 15px 20px; font-size: 19px;
+      border-radius: 12px; border: 2px solid #a855f7;
+      background: #160d26; color: #fff; text-align: center; outline: none;
+      margin-bottom: 14px; transition: border .2s, box-shadow .2s;
+    }
+    #nameInput:focus { border-color: #ec4899; box-shadow: 0 0 20px #ec489955; }
+    #playBtn {
+      width: 310px; padding: 15px; font-size: 21px; font-weight: 800;
+      border-radius: 12px; border: none; cursor: pointer; letter-spacing: 1px;
+      background: linear-gradient(120deg, #a855f7, #ec4899);
+      color: #fff; box-shadow: 0 0 36px #a855f755;
+      transition: transform .12s, box-shadow .12s;
+    }
+    #playBtn:hover { transform: scale(1.05); box-shadow: 0 0 54px #a855f7aa; }
+    #playBtn:active { transform: scale(0.98); }
+    .tips {
+      margin-top: 32px; display: grid;
+      grid-template-columns: 1fr 1fr; gap: 10px; max-width: 480px;
+    }
+    .tips span {
+      background: #ffffff07; border: 1px solid #ffffff10;
+      border-radius: 9px; padding: 10px 14px;
+      color: #ffffffaa; font-size: 12.5px; line-height: 1.5;
+    }
+    .tips b { color: #a855f7; }
+  </style>
+</head>
+<body>
+<div id="menu">
+  <div class="logo-spin">🌀</div>
+  <h1>SPINNER.IO</h1>
+  <p class="sub">SPIN &nbsp;·&nbsp; CRASH &nbsp;·&nbsp; UPGRADE &nbsp;·&nbsp; DOMINATE</p>
+  <input id="nameInput" type="text" maxlength="16" placeholder="Your name..." autofocus />
+  <button id="playBtn">⚡ PLAY</button>
+  <div class="tips">
+    <span><b>Mouse</b> — steer your blade</span>
+    <span><b>Click</b> — dash toward cursor</span>
+    <span><b>Kill enemy</b> → earn upgrade + reset to 0%</span>
+    <span><b>Keys 1 2 3 4</b> — upgrade ATK DEF SPD SPIN</span>
+  </div>
+</div>
+<canvas id="canvas"></canvas>
+<script src="/socket.io/socket.io.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "spinner-io",
+  "version": "1.0.0",
+  "description": "Multiplayer spinner battle game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pedromtaco-hub/spinner-io.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/pedromtaco-hub/spinner-io/issues"
+  },
+  "homepage": "https://github.com/pedromtaco-hub/spinner-io#readme"
+}
